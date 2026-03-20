@@ -1,0 +1,259 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AppRole {
+  creditor
+  buyer
+  admin
+}
+
+enum VerificationStatus {
+  pending
+  under_review
+  verified
+  rejected
+}
+
+enum DebtStatus {
+  draft
+  active
+  negotiation
+  closed
+  archived
+}
+
+enum FileAccessLevel {
+  public
+  by_request
+}
+
+enum AccessRequestStatus {
+  pending
+  approved
+  rejected
+}
+
+enum ProposalStatus {
+  pending
+  accepted
+  rejected
+}
+
+enum BillingStatus {
+  accrued
+  waived
+}
+
+enum ComplaintStatus {
+  new
+  in_review
+  resolved
+  rejected
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  profile      Profile?
+  sessions     Session[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Profile {
+  id                 String             @id
+  user               User               @relation(fields: [id], references: [id], onDelete: Cascade)
+  role               AppRole            @default(buyer)
+  fullNameOrCompany  String             @map("full_name_or_company")
+  edrpou             String?
+  contact            String
+  verificationStatus VerificationStatus @default(pending) @map("verification_status")
+  acceptedTermsAt    DateTime           @map("accepted_terms_at")
+  acceptedPrivacyAt  DateTime           @map("accepted_privacy_at")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+  creditorDebts      Debt[]             @relation("CreditorDebts")
+  uploadedDocuments  DataRoomDocument[] @relation("UploadedDocuments")
+  accessRequests     AccessRequest[]    @relation("BuyerAccessRequests")
+  proposals          ProposalRequest[]  @relation("BuyerProposals")
+  billingEntries     BillingEntry[]     @relation("CreditorBillingEntries")
+  complaints         Complaint[]        @relation("ReporterComplaints")
+  auditLogs          AuditLog[]
+
+  @@index([role])
+  @@index([verificationStatus])
+  @@map("profiles")
+}
+
+model Debt {
+  id                String              @id @default(cuid())
+  creditorId        String              @map("creditor_id")
+  creditor          Profile             @relation("CreditorDebts", fields: [creditorId], references: [id], onDelete: Cascade)
+  title             String
+  description       String
+  totalDebtAmount   Decimal             @db.Decimal(14, 2) @map("total_debt_amount")
+  salePrice         Decimal             @db.Decimal(14, 2) @map("sale_price")
+  platformFeeAmount Decimal             @db.Decimal(14, 2) @map("platform_fee_amount")
+  sellerNetAmount   Decimal             @db.Decimal(14, 2) @map("seller_net_amount")
+  currency          String              @default("UAH")
+  category          String
+  status            DebtStatus          @default(draft)
+  country           String              @default("Ukraine")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+  sensitiveData     DebtSensitiveData?
+  documents         DataRoomDocument[]
+  accessRequests    AccessRequest[]
+  proposals         ProposalRequest[]
+  billingEntries    BillingEntry[]
+  complaints        Complaint[]
+
+  @@index([creditorId])
+  @@index([status])
+  @@index([category])
+  @@index([country])
+  @@index([salePrice])
+  @@map("debts")
+}
+
+model DebtSensitiveData {
+  debtId                  String   @id @map("debt_id")
+  debt                    Debt     @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  debtorNameEncrypted     String?  @map("debtor_name_encrypted")
+  debtorContactsEncrypted String?  @map("debtor_contacts_encrypted")
+  debtorAddressEncrypted  String?  @map("debtor_address_encrypted")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  @@map("debt_sensitive_data")
+}
+
+model DataRoomDocument {
+  id          String          @id @default(cuid())
+  debtId      String          @map("debt_id")
+  debt        Debt            @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  uploadedBy  String          @map("uploaded_by")
+  uploader    Profile         @relation("UploadedDocuments", fields: [uploadedBy], references: [id], onDelete: Cascade)
+  filePath    String          @map("file_path")
+  fileName    String          @map("file_name")
+  fileType    String          @map("file_type")
+  fileUrl     String?         @map("file_url")
+  accessLevel FileAccessLevel @default(by_request) @map("access_level")
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  @@index([debtId])
+  @@index([accessLevel])
+  @@map("data_room_documents")
+}
+
+model AccessRequest {
+  id        String              @id @default(cuid())
+  debtId    String              @map("debt_id")
+  debt      Debt                @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  buyerId   String              @map("buyer_id")
+  buyer     Profile             @relation("BuyerAccessRequests", fields: [buyerId], references: [id], onDelete: Cascade)
+  status    AccessRequestStatus @default(pending)
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  @@unique([debtId, buyerId])
+  @@index([buyerId])
+  @@index([status])
+  @@map("access_requests")
+}
+
+model ProposalRequest {
+  id                String         @id @default(cuid())
+  debtId            String         @map("debt_id")
+  debt              Debt           @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  buyerId           String         @map("buyer_id")
+  buyer             Profile        @relation("BuyerProposals", fields: [buyerId], references: [id], onDelete: Cascade)
+  offeredAmount     Decimal        @db.Decimal(14, 2) @map("offered_amount")
+  platformFeeAmount Decimal        @db.Decimal(14, 2) @map("platform_fee_amount")
+  sellerNetAmount   Decimal        @db.Decimal(14, 2) @map("seller_net_amount")
+  comment           String?
+  status            ProposalStatus @default(pending)
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+  billingEntry      BillingEntry?
+  complaints        Complaint[]
+
+  @@index([debtId])
+  @@index([buyerId])
+  @@index([status])
+  @@map("proposal_requests")
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actionType   String   @map("action_type")
+  userId       String?  @map("user_id")
+  user         Profile? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id")
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([actionType])
+  @@index([resourceType, resourceId])
+  @@map("audit_logs")
+}
+
+model BillingEntry {
+  id                String        @id @default(cuid())
+  debtId            String        @map("debt_id")
+  debt              Debt          @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  proposalId        String?       @unique @map("proposal_id")
+  proposal          ProposalRequest? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  creditorId        String        @map("creditor_id")
+  creditor          Profile       @relation("CreditorBillingEntries", fields: [creditorId], references: [id], onDelete: Cascade)
+  grossSaleAmount   Decimal       @db.Decimal(14, 2) @map("gross_sale_amount")
+  platformFeeAmount Decimal       @db.Decimal(14, 2) @map("platform_fee_amount")
+  sellerNetAmount   Decimal       @db.Decimal(14, 2) @map("seller_net_amount")
+  status            BillingStatus @default(accrued)
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  @@index([creditorId])
+  @@index([debtId])
+  @@map("billing_entries")
+}
+
+model Complaint {
+  id         String          @id @default(cuid())
+  reporterId String          @map("reporter_id")
+  reporter   Profile         @relation("ReporterComplaints", fields: [reporterId], references: [id], onDelete: Cascade)
+  debtId     String?         @map("debt_id")
+  debt       Debt?           @relation(fields: [debtId], references: [id], onDelete: SetNull)
+  proposalId String?         @map("proposal_id")
+  proposal   ProposalRequest? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  reason     String
+  status     ComplaintStatus @default(new)
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+
+  @@index([reporterId])
+  @@index([status])
+  @@map("complaints")
+}

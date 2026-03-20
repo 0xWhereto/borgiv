@@ -1,36 +1,135 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Borgiv Marketplace
 
-## Getting Started
+Backend-first SaaS marketplace for debt assignment deals built with `Next.js App Router`, `Prisma` and `PostgreSQL`.
 
-First, run the development server:
+## Current Backend Status
+
+Implemented already:
+
+- credentials auth with account creation and cookie sessions
+- `Prisma` schema for users, profiles, sessions, debts, proposals, billing, complaints and data room
+- debt CRUD backend
+- encrypted sensitive debtor fields
+- marketplace filters by `country`, `category`, `status`, `minSalePrice`, `maxSalePrice`
+- proposals and acceptance flow
+- success fee accounting:
+  - platform fee is `10%`
+  - fee is withheld from the deal amount
+  - seller receives `90%`
+- `Data Room` backend:
+  - document metadata
+  - access requests
+  - direct file URL metadata
+  - access checks for public and approved access
+  - audit logging
+- database seed with demo users and demo debts
+
+## Registration Readiness
+
+Registration code is implemented, but it needs a real PostgreSQL database to work.
+
+You can verify readiness with:
+
+```bash
+npm run env:check
+```
+
+You can also inspect runtime readiness from:
+
+```bash
+GET /api/health/registration
+```
+
+## Required Environment Variables
+
+Create `.env.local` from `.env.local.example`.
+
+Required:
+
+- `DATABASE_URL=<Railway Postgres connection string>`
+- `SESSION_SECRET=<long random string>`
+- `SENSITIVE_DATA_ENCRYPTION_KEY=<generated key>`
+
+Generate the encryption key with:
+
+```bash
+npm run key:generate
+```
+
+Optional:
+
+- `RESEND_API_KEY`
+
+## Railway Postgres Setup
+
+When you have a Railway database:
+
+1. Create PostgreSQL in Railway
+2. Copy the connection string to `DATABASE_URL`
+3. Set `SESSION_SECRET`
+4. Set `SENSITIVE_DATA_ENCRYPTION_KEY`
+5. Generate Prisma client:
+
+```bash
+npm run prisma:generate
+```
+
+6. Push schema to the database:
+
+```bash
+npm run prisma:push
+```
+
+7. Seed demo data:
+
+```bash
+npm run prisma:seed
+```
+
+8. Start the app:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Required Files
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `.env.example`
+- `.env.local.example`
+- `prisma/schema.prisma`
+- `prisma/seed.ts`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Main API Routes
 
-## Learn More
+- `POST /api/debts`
+- `GET /api/debts`
+- `PATCH /api/debts/[debtId]`
+- `POST /api/proposals`
+- `PATCH /api/proposals/[proposalId]`
+- `POST /api/proposals/[proposalId]/close`
+- `GET|POST /api/debts/[debtId]/documents`
+- `GET|POST /api/debts/[debtId]/access-requests`
+- `PATCH /api/access-requests/[accessRequestId]`
+- `GET /api/documents/[documentId]/access`
+- `GET /api/health/registration`
 
-To learn more about Next.js, take a look at the following resources:
+## Seeded Test Accounts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+After `npm run prisma:seed`:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `creditor@example.com / Test12345`
+- `buyer@example.com / Test12345`
+- `admin@example.com / Admin12345`
 
-## Deploy on Vercel
+## Development Commands
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run dev
+npm run lint
+npm run build
+npm run env:check
+npm run key:generate
+npm run prisma:generate
+npm run prisma:push
+npm run prisma:seed
+```
